@@ -1,0 +1,426 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#111827">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="利益計算">
+  <link rel="manifest" href="manifest.json">
+  <link rel="apple-touch-icon" href="icon-192.png">
+  <title>メルカリ利益計算ツール</title>
+  <style>
+    :root{
+      --bg:#f3f4f6;
+      --card:#ffffff;
+      --text:#111827;
+      --muted:#6b7280;
+      --line:#e5e7eb;
+      --accent:#111827;
+      --good:#047857;
+      --bad:#b91c1c;
+      --soft:#f9fafb;
+    }
+    *{box-sizing:border-box}
+    body{
+      margin:0;
+      min-height:100vh;
+      background:var(--bg);
+      color:var(--text);
+      font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Hiragino Kaku Gothic ProN","Yu Gothic",Meiryo,sans-serif;
+      -webkit-text-size-adjust:100%;
+    }
+    .wrap{
+      width:min(720px,100%);
+      margin:0 auto;
+      padding:calc(16px + env(safe-area-inset-top)) 14px calc(32px + env(safe-area-inset-bottom));
+    }
+    h1{font-size:24px;margin:4px 0 6px}
+    .sub{color:var(--muted);font-size:13px;margin-bottom:14px}
+    .card{
+      background:var(--card);
+      border:1px solid var(--line);
+      border-radius:18px;
+      padding:16px;
+      box-shadow:0 6px 24px rgba(17,24,39,.06);
+      margin-bottom:14px;
+    }
+    .tabs{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:14px}
+    .tab{
+      border:1px solid var(--line);
+      background:var(--soft);
+      color:var(--text);
+      border-radius:12px;
+      padding:12px 8px;
+      font-weight:700;
+      font-size:14px;
+      cursor:pointer;
+    }
+    .tab.active{background:var(--accent);color:#fff;border-color:var(--accent)}
+    label{display:block;font-size:13px;font-weight:700;margin:12px 0 7px}
+    .input-wrap{position:relative}
+    input, select{
+      width:100%;
+      border:1px solid #d1d5db;
+      border-radius:12px;
+      background:#fff;
+      color:var(--text);
+      font-size:20px;
+      padding:14px 42px 14px 14px;
+      outline:none;
+    }
+    input:focus,select:focus{border-color:#6b7280;box-shadow:0 0 0 3px rgba(17,24,39,.08)}
+    .yen{position:absolute;right:14px;top:50%;transform:translateY(-50%);color:var(--muted);font-weight:700}
+    .ship-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+    .ship{
+      border:1px solid var(--line);
+      border-radius:12px;
+      padding:12px;
+      background:#fff;
+      cursor:pointer;
+    }
+    .ship input{width:auto;margin-right:7px}
+    .ship strong{display:block;font-size:14px}
+    .ship span{display:block;color:var(--muted);font-size:12px;margin-top:3px}
+    .row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+    .result-main{
+      text-align:center;
+      padding:8px 4px 16px;
+      border-bottom:1px solid var(--line);
+      margin-bottom:12px;
+    }
+    .result-main .title{color:var(--muted);font-size:13px}
+    .result-main .value{font-size:38px;font-weight:800;letter-spacing:-1px;margin-top:4px}
+    .result-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+    .metric{background:var(--soft);border-radius:12px;padding:12px}
+    .metric .k{color:var(--muted);font-size:12px}
+    .metric .v{font-size:19px;font-weight:800;margin-top:3px}
+    .profit.good{color:var(--good)}
+    .profit.bad{color:var(--bad)}
+    .actions{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}
+    button{
+      border:none;
+      border-radius:12px;
+      padding:13px 10px;
+      font-weight:800;
+      cursor:pointer;
+      font-size:14px;
+    }
+    .primary{background:var(--accent);color:#fff}
+    .secondary{background:#e5e7eb;color:var(--text)}
+    .note{font-size:12px;color:var(--muted);line-height:1.6}
+    .hidden{display:none}
+    .toast{
+      position:fixed;
+      left:50%;
+      bottom:24px;
+      transform:translateX(-50%);
+      background:#111827;
+      color:white;
+      padding:10px 14px;
+      border-radius:999px;
+      font-size:13px;
+      opacity:0;
+      pointer-events:none;
+      transition:.2s;
+      white-space:nowrap;
+    }
+    .toast.show{opacity:1}
+    @media (max-width:420px){
+      .row,.result-grid{grid-template-columns:1fr 1fr}
+      .result-main .value{font-size:34px}
+      h1{font-size:22px}
+    }
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <h1>メルカリ利益計算</h1>
+    <div class="sub">販売手数料10％・送料込みで自動計算</div>
+
+    <section class="card">
+      <div class="tabs">
+        <button class="tab active" id="tabTarget" type="button">目標利益から逆算</button>
+        <button class="tab" id="tabActual" type="button">販売価格から計算</button>
+      </div>
+
+      <label for="cost">仕入れ値</label>
+      <div class="input-wrap">
+        <input id="cost" type="number" inputmode="numeric" min="0" step="1" placeholder="例：2000">
+        <span class="yen">円</span>
+      </div>
+
+      <label>送料</label>
+      <div class="ship-grid">
+        <label class="ship">
+          <strong><input type="radio" name="shipping" value="220" checked>ゆうパケットポスト</strong>
+          <span>220円</span>
+        </label>
+        <label class="ship">
+          <strong><input type="radio" name="shipping" value="900">佐川急便</strong>
+          <span>900円</span>
+        </label>
+      </div>
+
+      <div id="targetArea">
+        <label for="targetProfit">欲しい利益額</label>
+        <div class="input-wrap">
+          <input id="targetProfit" type="number" inputmode="numeric" min="0" step="1" placeholder="例：2000">
+          <span class="yen">円</span>
+        </div>
+
+        <div class="row">
+          <div>
+            <label for="roundUnit">販売価格の丸め</label>
+            <select id="roundUnit">
+              <option value="1">1円単位</option>
+              <option value="10" selected>10円単位</option>
+              <option value="100">100円単位</option>
+            </select>
+          </div>
+          <div>
+            <label for="extraCost">その他経費</label>
+            <div class="input-wrap">
+              <input id="extraCost" type="number" inputmode="numeric" min="0" step="1" value="0">
+              <span class="yen">円</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div id="actualArea" class="hidden">
+        <label for="salePrice">販売価格</label>
+        <div class="input-wrap">
+          <input id="salePrice" type="number" inputmode="numeric" min="0" step="1" placeholder="例：4980">
+          <span class="yen">円</span>
+        </div>
+
+        <label for="extraCost2">その他経費</label>
+        <div class="input-wrap">
+          <input id="extraCost2" type="number" inputmode="numeric" min="0" step="1" value="0">
+          <span class="yen">円</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="result-main">
+        <div class="title" id="mainTitle">必要な販売価格</div>
+        <div class="value" id="mainValue">0円</div>
+      </div>
+
+      <div class="result-grid">
+        <div class="metric">
+          <div class="k">メルカリ手数料</div>
+          <div class="v" id="feeValue">0円</div>
+        </div>
+        <div class="metric">
+          <div class="k">送料</div>
+          <div class="v" id="shipValue">220円</div>
+        </div>
+        <div class="metric">
+          <div class="k">仕入れ＋その他経費</div>
+          <div class="v" id="costValue">0円</div>
+        </div>
+        <div class="metric">
+          <div class="k">最終利益</div>
+          <div class="v profit good" id="profitValue">0円</div>
+        </div>
+      </div>
+
+      <div class="actions">
+        <button class="primary" id="copyBtn" type="button">結果をコピー</button>
+        <button class="secondary" id="resetBtn" type="button">リセット</button>
+      </div>
+    </section>
+
+    <section class="card note">
+      ・販売手数料は販売価格の10％で計算し、1円未満は切り捨てています。<br>
+      ・送料は「ゆうパケットポスト220円」「佐川急便900円」から選択できます。<br>
+      ・入力内容はこの端末内だけに保存され、外部送信しません。
+    </section>
+  </main>
+
+  <div class="toast" id="toast">コピーしました</div>
+
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  let mode = "target";
+
+  const els = {
+    tabTarget: $("tabTarget"),
+    tabActual: $("tabActual"),
+    targetArea: $("targetArea"),
+    actualArea: $("actualArea"),
+    cost: $("cost"),
+    targetProfit: $("targetProfit"),
+    salePrice: $("salePrice"),
+    roundUnit: $("roundUnit"),
+    extraCost: $("extraCost"),
+    extraCost2: $("extraCost2"),
+    mainTitle: $("mainTitle"),
+    mainValue: $("mainValue"),
+    feeValue: $("feeValue"),
+    shipValue: $("shipValue"),
+    costValue: $("costValue"),
+    profitValue: $("profitValue"),
+    copyBtn: $("copyBtn"),
+    resetBtn: $("resetBtn"),
+    toast: $("toast")
+  };
+
+  const n = (v) => Math.max(0, Number(v) || 0);
+  const yen = (v) => Math.round(v).toLocaleString("ja-JP") + "円";
+  const shipping = () => Number(document.querySelector('input[name="shipping"]:checked').value);
+
+  function save() {
+    const data = {
+      mode,
+      cost: els.cost.value,
+      targetProfit: els.targetProfit.value,
+      salePrice: els.salePrice.value,
+      roundUnit: els.roundUnit.value,
+      extraCost: els.extraCost.value,
+      extraCost2: els.extraCost2.value,
+      shipping: shipping()
+    };
+    localStorage.setItem("mercariProfitTool", JSON.stringify(data));
+  }
+
+  function load() {
+    try {
+      const data = JSON.parse(localStorage.getItem("mercariProfitTool") || "{}");
+      if (data.cost != null) els.cost.value = data.cost;
+      if (data.targetProfit != null) els.targetProfit.value = data.targetProfit;
+      if (data.salePrice != null) els.salePrice.value = data.salePrice;
+      if (data.roundUnit != null) els.roundUnit.value = data.roundUnit;
+      if (data.extraCost != null) els.extraCost.value = data.extraCost;
+      if (data.extraCost2 != null) els.extraCost2.value = data.extraCost2;
+      if (data.shipping != null) {
+        const r = document.querySelector(`input[name="shipping"][value="${data.shipping}"]`);
+        if (r) r.checked = true;
+      }
+      setMode(data.mode === "actual" ? "actual" : "target", false);
+    } catch {}
+  }
+
+  function setMode(next, shouldSave = true) {
+    mode = next;
+    const target = mode === "target";
+    els.tabTarget.classList.toggle("active", target);
+    els.tabActual.classList.toggle("active", !target);
+    els.targetArea.classList.toggle("hidden", !target);
+    els.actualArea.classList.toggle("hidden", target);
+    els.mainTitle.textContent = target ? "必要な販売価格" : "最終利益";
+    if (shouldSave) save();
+    calculate();
+  }
+
+  function calcTarget(cost, ship, extra, desired, unit) {
+    let price = Math.ceil((cost + ship + extra + desired) / 0.9 / unit) * unit;
+    let fee = Math.floor(price * 0.10);
+    let profit = price - fee - cost - ship - extra;
+    while (profit < desired) {
+      price += unit;
+      fee = Math.floor(price * 0.10);
+      profit = price - fee - cost - ship - extra;
+    }
+    return { price, fee, profit };
+  }
+
+  function calculate() {
+    const cost = n(els.cost.value);
+    const ship = shipping();
+    let fee = 0, profit = 0, main = 0, extra = 0, sale = 0;
+
+    if (mode === "target") {
+      extra = n(els.extraCost.value);
+      const desired = n(els.targetProfit.value);
+      const unit = n(els.roundUnit.value) || 1;
+      const r = calcTarget(cost, ship, extra, desired, unit);
+      sale = r.price;
+      fee = r.fee;
+      profit = r.profit;
+      main = sale;
+    } else {
+      extra = n(els.extraCost2.value);
+      sale = n(els.salePrice.value);
+      fee = Math.floor(sale * 0.10);
+      profit = sale - fee - cost - ship - extra;
+      main = profit;
+    }
+
+    els.mainValue.textContent = yen(main);
+    els.feeValue.textContent = yen(fee);
+    els.shipValue.textContent = yen(ship);
+    els.costValue.textContent = yen(cost + extra);
+    els.profitValue.textContent = yen(profit);
+    els.profitValue.classList.toggle("good", profit >= 0);
+    els.profitValue.classList.toggle("bad", profit < 0);
+    save();
+  }
+
+  function copyResult() {
+    const shipName = shipping() === 220 ? "ゆうパケットポスト" : "佐川急便";
+    const text = [
+      "【メルカリ利益計算】",
+      `仕入れ値：${els.cost.value || 0}円`,
+      `送料：${shipName} ${shipping()}円`,
+      mode === "target"
+        ? `目標利益：${els.targetProfit.value || 0}円`
+        : `販売価格：${els.salePrice.value || 0}円`,
+      `メルカリ手数料：${els.feeValue.textContent}`,
+      `${els.mainTitle.textContent}：${els.mainValue.textContent}`,
+      `最終利益：${els.profitValue.textContent}`
+    ].join("\n");
+
+    navigator.clipboard?.writeText(text).then(showToast).catch(() => {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand("copy");
+      ta.remove();
+      showToast();
+    });
+  }
+
+  function showToast() {
+    els.toast.classList.add("show");
+    setTimeout(() => els.toast.classList.remove("show"), 1300);
+  }
+
+  function reset() {
+    localStorage.removeItem("mercariProfitTool");
+    els.cost.value = "";
+    els.targetProfit.value = "";
+    els.salePrice.value = "";
+    els.extraCost.value = "0";
+    els.extraCost2.value = "0";
+    els.roundUnit.value = "10";
+    document.querySelector('input[name="shipping"][value="220"]').checked = true;
+    setMode("target");
+  }
+
+  els.tabTarget.addEventListener("click", () => setMode("target"));
+  els.tabActual.addEventListener("click", () => setMode("actual"));
+  els.copyBtn.addEventListener("click", copyResult);
+  els.resetBtn.addEventListener("click", reset);
+
+  document.querySelectorAll("input, select").forEach(el => {
+    el.addEventListener("input", calculate);
+    el.addEventListener("change", calculate);
+  });
+
+  load();
+  calculate();
+
+  if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
+    navigator.serviceWorker.register("./sw.js").catch(() => {});
+  }
+})();
+</script>
+</body>
+</html>
